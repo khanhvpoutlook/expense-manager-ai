@@ -1,10 +1,4 @@
 import React from 'react';
-import { ExpenseProvider } from './context/ExpenseContext';
-import Dashboard from './components/Dashboard';
-import ExpenseForm from './components/ExpenseForm';
-import Chatbot from './components/Chatbot';
-
-import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ExpenseProvider } from './context/ExpenseContext';
 import Dashboard from './components/Dashboard';
