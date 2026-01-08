@@ -1,32 +1,57 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
+import { db } from '../firebase';
+import { collection, addDoc, deleteDoc, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { useAuth } from './AuthContext';
 
 const ExpenseContext = createContext();
 
 export const useExpense = () => useContext(ExpenseContext);
 
-const INITIAL_EXPENSES = [
-    { id: 1, title: 'Đi siêu thị', amount: 120, category: 'Food', date: '2024-03-10' },
-    { id: 2, title: 'Đăng ký Netflix', amount: 15, category: 'Entertainment', date: '2024-03-12' },
-    { id: 3, title: 'Đổ xăng', amount: 50, category: 'Transport', date: '2024-03-14' },
-];
-
 export const ExpenseProvider = ({ children }) => {
-    const [expenses, setExpenses] = useState(() => {
-        const saved = localStorage.getItem('expenses');
-        return saved ? JSON.parse(saved) : INITIAL_EXPENSES;
-    });
+    const [expenses, setExpenses] = useState([]);
+    const { currentUser } = useAuth();
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        localStorage.setItem('expenses', JSON.stringify(expenses));
-    }, [expenses]);
+        if (!currentUser) {
+            setExpenses([]);
+            setLoading(false);
+            return;
+        }
 
-    const addExpense = (expense) => {
-        const newExpense = { ...expense, id: Date.now(), amount: parseFloat(expense.amount) };
-        setExpenses([newExpense, ...expenses]);
+        const q = query(collection(db, 'expenses'), where('uid', '==', currentUser.uid));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const expensesData = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+            setExpenses(expensesData);
+            setLoading(false);
+        });
+
+        return unsubscribe;
+    }, [currentUser]);
+
+    const addExpense = async (expense) => {
+        if (!currentUser) return;
+        try {
+            await addDoc(collection(db, 'expenses'), {
+                ...expense,
+                amount: parseFloat(expense.amount),
+                uid: currentUser.uid,
+                createdAt: new Date()
+            });
+        } catch (error) {
+            console.error("Error adding expense: ", error);
+        }
     };
 
-    const deleteExpense = (id) => {
-        setExpenses(expenses.filter(e => e.id !== id));
+    const deleteExpense = async (id) => {
+        try {
+            await deleteDoc(doc(db, 'expenses', id));
+        } catch (error) {
+            console.error("Error deleting expense: ", error);
+        }
     };
 
     const totalBalance = expenses.reduce((acc, curr) => acc + curr.amount, 0);
@@ -39,7 +64,7 @@ export const ExpenseProvider = ({ children }) => {
     };
 
     return (
-        <ExpenseContext.Provider value={{ expenses, addExpense, deleteExpense, totalBalance, getExpensesByCategory }}>
+        <ExpenseContext.Provider value={{ expenses, addExpense, deleteExpense, totalBalance, getExpensesByCategory, loading }}>
             {children}
         </ExpenseContext.Provider>
     );
